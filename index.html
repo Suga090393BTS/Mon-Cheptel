@@ -1155,7 +1155,7 @@
     const ANNEE_COURANTE = AUJOURDHUI.getFullYear();
     // Version de l'app, affichée en bas du menu — à INCRÉMENTER à chaque publication GitHub.
     // Permet de vérifier d'un coup d'œil que le téléphone a bien la dernière version.
-    const APP_VERSION = "v165 — 04/12/2026";
+    const APP_VERSION = "v166 — 04/12/2026";
     const MOIS_COURANT = AUJOURDHUI.toISOString().slice(0, 7);   // "AAAA-MM"
     const annee = (iso) => (iso || "").slice(0, 4);
     const moisDe = (iso) => (iso || "").slice(0, 7);
@@ -4078,6 +4078,17 @@
           aFaire.push({ texte: "🐥 " + nom + " : plus aucun vivant → Fin du suivi", page: "poulaillers", vue: "bebe" });
           return;
         }
+        // v166 — rappel d'abattage d'après les pesées : poids visé atteint, ou prévu dans les 7 jours
+        const pret = pretAbattage(p, (config.poidsAbattage || {})[/caille/.test(normLibelle(p.espece)) ? "caille" : "poule"]);
+        // Pas de rappel sans fin : « atteint » se tait 14 jours après la dernière pesée (lot gardé pour la
+        // reproduction…), « dépassée » 14 jours après la date estimée.
+        const derPesee = peseesLot(p).slice(-1)[0];
+        const peseeRecente = !!derPesee && (joursDepuis(derPesee.date) || 0) <= 14;
+        if (pret && pret.atteint && !peseeRecente) { /* rien */ }
+        else if (pret && pret.atteint) aFaire.push({ texte: "⚖️ " + nom + " : poids visé atteint (" + pret.poids + " g) — prêt à l'abattage", page: "poulaillers", vue: "bebe" });
+        else if (pret && pret.date && pret.dans < -14) { /* rien */ }
+        else if (pret && pret.date && pret.dans < 0) aFaire.push({ texte: "⚖️ " + nom + " : date du poids visé dépassée (" + frDate(pret.date).slice(0, 5) + ") — repèse le lot", page: "poulaillers", vue: "bebe" });
+        else if (pret && pret.date && pret.dans <= 7) aFaire.push({ texte: "⚖️ " + nom + " : ≈ " + pret.cible + " g " + (pret.dans === 0 ? "aujourd'hui" : pret.dans === 1 ? "demain" : "dans " + pret.dans + " j (le " + frDate(pret.date).slice(0, 5) + ")") + " — abattage à prévoir", page: "poulaillers", vue: "bebe" });
         // Lot logé avec des adultes : son nettoyage est celui de leur zone (rappel de la zone)
         const chezAdultes = !!p.zone && zonesAdultes(config).some((z) => normLibelle(z) === normLibelle(p.zone));
         // Tâche du jour (période détaillée J1–JnJ) : eau/nourriture/nettoyage non cochés
@@ -17154,6 +17165,12 @@
         if (seuils.min != null) add(dateDecalee(r.naissance, Math.round(seuils.min * 30.44)), { icon: "🐓", label: "Âge de ponte/repro — " + nom, color: "emerald", page: "reproducteurs" });
         if (seuils.declin != null) add(dateDecalee(r.naissance, Math.round(seuils.declin * 30.44)), { icon: "⚠️", label: "Début de déclin — " + nom, color: "orange", page: "reproducteurs" });
       }));
+      // v166 — poids visé d'après les pesées (lots de jeunes encore suivis) : le jour estimé, tant qu'il n'est pas atteint
+      (poussins || []).forEach(sur((p) => {
+        if (p.statut !== "en croissance") return;
+        const pret = pretAbattage(p, (config.poidsAbattage || {})[/caille/.test(normLibelle(p.espece)) ? "caille" : "poule"]);
+        if (pret && pret.date) add(pret.date, { icon: "⚖️", label: (p.id || "Lot né le " + frDate(p.date)) + " : ≈ " + pret.cible + " g d'après les pesées — abattage à prévoir", color: "slate", page: "poulaillers" });
+      }));
       // Abattages prévus (animaux destinés à la consommation) — si une date d'abattage prévu est renseignée
       abattoir.forEach(sur((a, ai) => {
         // Pas d'ancienne date « abattage prévu » : le jour où le lot atteint l'âge d'abattage des
@@ -18216,7 +18233,7 @@
        type="text/plain" : le navigateur ne l'exécute pas tout seul, on le lance nous-mêmes
        après vérification. Régénéré par `python3 outils/recompiler.py` après toute
        modification du bloc #appsrc ci-dessus. NE PAS ÉDITER À LA MAIN. -->
-  <script type="text/plain" id="appjs" data-sig="1262561:1c6ae041">function _extends(){return _extends=Object.assign?Object.assign.bind():function(n){for(var e=1;e<arguments.length;e++){var t=arguments[e];for(var r in t)({}).hasOwnProperty.call(t,r)&&(n[r]=t[r]);}return n;},_extends.apply(null,arguments);}const{useState,useEffect,useRef,useContext,createContext}=React;// --- Constantes métier ---
+  <script type="text/plain" id="appjs" data-sig="1264530:77fb9209">function _extends(){return _extends=Object.assign?Object.assign.bind():function(n){for(var e=1;e<arguments.length;e++){var t=arguments[e];for(var r in t)({}).hasOwnProperty.call(t,r)&&(n[r]=t[r]);}return n;},_extends.apply(null,arguments);}const{useState,useEffect,useRef,useContext,createContext}=React;// --- Constantes métier ---
 const DUREE={poule:21,caille:17};// jours d'incubation
 const CAPACITE={poule:120,caille:240};// œufs / couveuse (repli si la couveuse n'a pas sa capacité propre)
 // Parc de couveuses par défaut — modifiable dans Réglages (ajout d'une 3ᵉ couveuse, capacités…).
@@ -18404,7 +18421,7 @@ function joursApresMorts(p,jour,majJour){const jours={...(p&&p.jours||{}),[jour]
 // que décocher la zone ne retire que lui. Changé à la main dans le suivi du lot : la marque part.
 function sansMarqueZone(d,key){if(!d||!(d.parZone||{})[key])return{};const pz={...d.parZone};delete pz[key];return{parZone:pz};}const ANNEE_COURANTE=AUJOURDHUI.getFullYear();// Version de l'app, affichée en bas du menu — à INCRÉMENTER à chaque publication GitHub.
 // Permet de vérifier d'un coup d'œil que le téléphone a bien la dernière version.
-const APP_VERSION="v165 — 04/12/2026";const MOIS_COURANT=AUJOURDHUI.toISOString().slice(0,7);// "AAAA-MM"
+const APP_VERSION="v166 — 04/12/2026";const MOIS_COURANT=AUJOURDHUI.toISOString().slice(0,7);// "AAAA-MM"
 const annee=iso=>(iso||"").slice(0,4);const moisDe=iso=>(iso||"").slice(0,7);// Espace insécable avant « € » (v146) : un montant ne se coupe jamais en « 99,90 » / « € »
 const eur=n=>(Number(n)||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+"\u00a0€";const moisFr=ym=>{const noms=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];const[y,m]=ym.split("-");return noms[parseInt(m,10)-1]+" "+y;};// Statistiques consommables : stock par article + dépenses (entrées) par mois/an.
 function statsConsommables(consommables){const map={};// nom normalisé -> agrégat
@@ -18946,7 +18963,10 @@ const soinsZones=[];// { k, zone, manques, retard (j), auj, prochain }
 const soinZone=p=>{const z=zoneLotJeune(p,config),k=normLibelle(z);let s=soinsZones.find(x=>x.k===k);if(!s){s={k,zone:(config.zones||[]).find(x=>normLibelle(x)===k)||z,manques:[],retard:0,auj:false,prochain:null};soinsZones.push(s);}return s;};const anaT=analyseTraitements({traitements,poussins,config});// produits dus de chaque lot
 const produitsLots=[];// { k: zone|produit, zone, nom, reste, prochain } — une ligne par zone × produit
 jeunesActifs.forEach(({p})=>{const a=ageJeune(p.date);const nom=p.id||labelJeune(p.espece);if(a.futur){alJeune.push("⚠️ Date incohérente : "+nom+" (naissance future)");return;}if(a.jours==null)return;const nMorts=mortsLot(p)+pertesDe(p).filter(x=>x.motif==="mort").reduce((s,x)=>s+(Number(x.nombre)||0),0);if(nMorts>0)alJeune.push("Mortalité : "+nom+" ("+nMorts+" mort(s))");if(a.jours<=10)alJeune.push("Lot très jeune (J "+a.jours+") : "+nom+" — démarrage sensible");if(a.jours>=nS*7-7&&a.jours<=nS*7)alJeune.push("Fin de suivi bientôt : "+nom+" (S"+a.sem+")");if(a.jours>nS*7)alJeune.push("Fin du suivi : "+nom+" (S"+a.sem+")");// Plus aucun vivant (morts, ou tous sortis par l'Abattoir) : plus de soins → finir le suivi
-const ai=indexAbattoirDuLot(abattoir,p);if(nesLot(p)>0&&vivantsSuivis(p,ai>=0?abattoir[ai]:null)===0){aFaire.push({texte:"🐥 "+nom+" : plus aucun vivant → Fin du suivi",page:"poulaillers",vue:"bebe"});return;}// Lot logé avec des adultes : son nettoyage est celui de leur zone (rappel de la zone)
+const ai=indexAbattoirDuLot(abattoir,p);if(nesLot(p)>0&&vivantsSuivis(p,ai>=0?abattoir[ai]:null)===0){aFaire.push({texte:"🐥 "+nom+" : plus aucun vivant → Fin du suivi",page:"poulaillers",vue:"bebe"});return;}// v166 — rappel d'abattage d'après les pesées : poids visé atteint, ou prévu dans les 7 jours
+const pret=pretAbattage(p,(config.poidsAbattage||{})[/caille/.test(normLibelle(p.espece))?"caille":"poule"]);// Pas de rappel sans fin : « atteint » se tait 14 jours après la dernière pesée (lot gardé pour la
+// reproduction…), « dépassée » 14 jours après la date estimée.
+const derPesee=peseesLot(p).slice(-1)[0];const peseeRecente=!!derPesee&&(joursDepuis(derPesee.date)||0)<=14;if(pret&&pret.atteint&&!peseeRecente){/* rien */}else if(pret&&pret.atteint)aFaire.push({texte:"⚖️ "+nom+" : poids visé atteint ("+pret.poids+" g) — prêt à l'abattage",page:"poulaillers",vue:"bebe"});else if(pret&&pret.date&&pret.dans<-14){/* rien */}else if(pret&&pret.date&&pret.dans<0)aFaire.push({texte:"⚖️ "+nom+" : date du poids visé dépassée ("+frDate(pret.date).slice(0,5)+") — repèse le lot",page:"poulaillers",vue:"bebe"});else if(pret&&pret.date&&pret.dans<=7)aFaire.push({texte:"⚖️ "+nom+" : ≈ "+pret.cible+" g "+(pret.dans===0?"aujourd'hui":pret.dans===1?"demain":"dans "+pret.dans+" j (le "+frDate(pret.date).slice(0,5)+")")+" — abattage à prévoir",page:"poulaillers",vue:"bebe"});// Lot logé avec des adultes : son nettoyage est celui de leur zone (rappel de la zone)
 const chezAdultes=!!p.zone&&zonesAdultes(config).some(z=>normLibelle(z)===normLibelle(p.zone));// Tâche du jour (période détaillée J1–JnJ) : eau/nourriture/nettoyage non cochés
 if(a.jours>=0&&a.jours<=nJ-1){const dj=(p.jours||{})[a.jours+1]||{};const s=soinZone(p);[!dj.eau&&"eau",!dj.nourriture&&"nourriture"].filter(Boolean)// nettoyage géré par les rappels du lot
 .forEach(m=>{if(!s.manques.includes(m))s.manques.push(m);});}// Rappel de nettoyage du lot (seul soin gardé de soinsJeuneLot : ses anciens produits ne se
@@ -20414,7 +20434,8 @@ add(l.dateDebut,{icon:"🥚",label:"Mise en couveuse "+l.id+" ("+l.espece+")",co
 const arret=Number(params.retournementJusqua)||0;if(arret>0){const hum=normeHum(config,l.espece,arret+1);add(dateDecalee(l.dateDebut,arret),{icon:"🔒",label:"Arrêt du retournement"+(hum>0?" + humidité "+hum+" %":"")+" — couvée "+l.id,color:cE,page:"lots",vue:"suivi"});}}}));sur(()=>rappelsIntelligents(poulaillers,config,traitements,poussins).forEach(r=>{if(r.prochain)add(r.prochain,{icon:"🔔",label:r.label+" — "+r.zone,color:"red",page:"poulaillers"});}))();poulaillers.forEach(sur(p=>{if(p.rappel&&!ligneFaitAction(p,"nettoyage"))add(p.rappel,{icon:"⏰",label:"Rappel — "+p.zone,color:"red",page:"poulaillers"});}));// Fin du suivi des bébés (≈ 8 semaines depuis la naissance) → Bébés › Lots. Lot déjà dans
 // l'Abattoir : il y suit son cours, pas de rappel.
 const nS=config.jeunes&&config.jeunes.suiviSemaines||8;poussins.forEach(sur(p=>{if(p.statut!=="en croissance"||!p.date||indexAbattoirDuLot(abattoir,p)>=0)return;add(dateDecalee(p.date,nS*7),{icon:"🏁",label:"Fin du suivi ("+nS+" sem.) — "+(p.id||labelJeune(p.espece)),color:"purple",page:"poulaillers",vue:"bebe"});}));// Jalons d'âge des reproducteurs actifs : entrée en ponte/repro (min) et début de déclin
-reproducteurs.forEach(sur(r=>{if(r.statut!=="actif"||!r.naissance)return;const seuils=(config.agesRepro||{})[r.espece];if(!seuils)return;const nom=r.nom||r.espece;if(seuils.min!=null)add(dateDecalee(r.naissance,Math.round(seuils.min*30.44)),{icon:"🐓",label:"Âge de ponte/repro — "+nom,color:"emerald",page:"reproducteurs"});if(seuils.declin!=null)add(dateDecalee(r.naissance,Math.round(seuils.declin*30.44)),{icon:"⚠️",label:"Début de déclin — "+nom,color:"orange",page:"reproducteurs"});}));// Abattages prévus (animaux destinés à la consommation) — si une date d'abattage prévu est renseignée
+reproducteurs.forEach(sur(r=>{if(r.statut!=="actif"||!r.naissance)return;const seuils=(config.agesRepro||{})[r.espece];if(!seuils)return;const nom=r.nom||r.espece;if(seuils.min!=null)add(dateDecalee(r.naissance,Math.round(seuils.min*30.44)),{icon:"🐓",label:"Âge de ponte/repro — "+nom,color:"emerald",page:"reproducteurs"});if(seuils.declin!=null)add(dateDecalee(r.naissance,Math.round(seuils.declin*30.44)),{icon:"⚠️",label:"Début de déclin — "+nom,color:"orange",page:"reproducteurs"});}));// v166 — poids visé d'après les pesées (lots de jeunes encore suivis) : le jour estimé, tant qu'il n'est pas atteint
+(poussins||[]).forEach(sur(p=>{if(p.statut!=="en croissance")return;const pret=pretAbattage(p,(config.poidsAbattage||{})[/caille/.test(normLibelle(p.espece))?"caille":"poule"]);if(pret&&pret.date)add(pret.date,{icon:"⚖️",label:(p.id||"Lot né le "+frDate(p.date))+" : ≈ "+pret.cible+" g d'après les pesées — abattage à prévoir",color:"slate",page:"poulaillers"});}));// Abattages prévus (animaux destinés à la consommation) — si une date d'abattage prévu est renseignée
 abattoir.forEach(sur((a,ai)=>{// Pas d'ancienne date « abattage prévu » : le jour où le lot atteint l'âge d'abattage des
 // Réglages (abattageSuggere), une seule fois, tant qu'il reste des animaux
 if(!a.abattagePrevu){const restants=a.reforme?0:restantsEffectifs(a,ai,poussins,abattoir);const d=restants>0?abattageSuggere(a,config):null;if(d)add(d,{icon:"🔪",label:(a.lot||"Lot né le "+frDate(a.naissance))+" : âge d'abattage ("+restants+" restant"+(restants>1?"s":"")+")",color:"slate",page:"abattoir"});return;}if(a.abattageReel||abattusLot(a)>0)return;// champ des anciennes saisies ; déjà abattu → on n'affiche plus
