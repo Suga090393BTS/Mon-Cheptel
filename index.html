@@ -1155,7 +1155,7 @@
     const ANNEE_COURANTE = AUJOURDHUI.getFullYear();
     // Version de l'app, affichée en bas du menu — à INCRÉMENTER à chaque publication GitHub.
     // Permet de vérifier d'un coup d'œil que le téléphone a bien la dernière version.
-    const APP_VERSION = "v168 — 05/12/2026";
+    const APP_VERSION = "v169 — 05/12/2026";
     const MOIS_COURANT = AUJOURDHUI.toISOString().slice(0, 7);   // "AAAA-MM"
     const annee = (iso) => (iso || "").slice(0, 4);
     const moisDe = (iso) => (iso || "").slice(0, 7);
@@ -4084,11 +4084,18 @@
         // reproduction…), « dépassée » 14 jours après la date estimée.
         const derPesee = peseesLot(p).slice(-1)[0];
         const peseeRecente = !!derPesee && (joursDepuis(derPesee.date) || 0) <= 14;
+        const nAvantPesee = aFaire.length;
         if (pret && pret.atteint && !peseeRecente) { /* rien */ }
         else if (pret && pret.atteint) aFaire.push({ texte: "⚖️ " + nom + " : poids visé atteint (" + pret.poids + " g) — prêt à l'abattage", page: "poulaillers", vue: "bebe" });
         else if (pret && pret.date && pret.dans < -14) { /* rien */ }
         else if (pret && pret.date && pret.dans < 0) aFaire.push({ texte: "⚖️ " + nom + " : date du poids visé dépassée (" + frDate(pret.date).slice(0, 5) + ") — repèse le lot", page: "poulaillers", vue: "bebe" });
         else if (pret && pret.date && pret.dans <= 7) aFaire.push({ texte: "⚖️ " + nom + " : ≈ " + pret.cible + " g " + (pret.dans === 0 ? "aujourd'hui" : pret.dans === 1 ? "demain" : "dans " + pret.dans + " j (le " + frDate(pret.date).slice(0, 5) + ")") + " — abattage à prévoir", page: "poulaillers", vue: "bebe" });
+        // v169 — rappel de pesée : un lot déjà pesé, sans pesée depuis 7 jours (la date estimée et la comparaison des
+        // lots ne valent que par des pesées régulières). Une seule ligne ⚖️ par lot ; se tait après 21 jours (lot
+        // qu'on ne pèse plus) et dès que le poids visé est atteint.
+        const jSansPesee = derPesee ? (joursDepuis(derPesee.date) || 0) : 0;
+        if (aFaire.length === nAvantPesee && !(pret && pret.atteint) && jSansPesee >= 7 && jSansPesee <= 21)
+          aFaire.push({ texte: "⚖️ " + nom + " : pas pesé depuis " + jSansPesee + " j — pèse quelques animaux", page: "poulaillers", vue: "bebe" });
         // Lot logé avec des adultes : son nettoyage est celui de leur zone (rappel de la zone)
         const chezAdultes = !!p.zone && zonesAdultes(config).some((z) => normLibelle(z) === normLibelle(p.zone));
         // Tâche du jour (période détaillée J1–JnJ) : eau/nourriture/nettoyage non cochés
@@ -18417,7 +18424,7 @@
        type="text/plain" : le navigateur ne l'exécute pas tout seul, on le lance nous-mêmes
        après vérification. Régénéré par `python3 outils/recompiler.py` après toute
        modification du bloc #appsrc ci-dessus. NE PAS ÉDITER À LA MAIN. -->
-  <script type="text/plain" id="appjs" data-sig="1278881:2759eb98">function _extends(){return _extends=Object.assign?Object.assign.bind():function(n){for(var e=1;e<arguments.length;e++){var t=arguments[e];for(var r in t)({}).hasOwnProperty.call(t,r)&&(n[r]=t[r]);}return n;},_extends.apply(null,arguments);}const{useState,useEffect,useRef,useContext,createContext}=React;// --- Constantes métier ---
+  <script type="text/plain" id="appjs" data-sig="1279562:e113da49">function _extends(){return _extends=Object.assign?Object.assign.bind():function(n){for(var e=1;e<arguments.length;e++){var t=arguments[e];for(var r in t)({}).hasOwnProperty.call(t,r)&&(n[r]=t[r]);}return n;},_extends.apply(null,arguments);}const{useState,useEffect,useRef,useContext,createContext}=React;// --- Constantes métier ---
 const DUREE={poule:21,caille:17};// jours d'incubation
 const CAPACITE={poule:120,caille:240};// œufs / couveuse (repli si la couveuse n'a pas sa capacité propre)
 // Parc de couveuses par défaut — modifiable dans Réglages (ajout d'une 3ᵉ couveuse, capacités…).
@@ -18605,7 +18612,7 @@ function joursApresMorts(p,jour,majJour){const jours={...(p&&p.jours||{}),[jour]
 // que décocher la zone ne retire que lui. Changé à la main dans le suivi du lot : la marque part.
 function sansMarqueZone(d,key){if(!d||!(d.parZone||{})[key])return{};const pz={...d.parZone};delete pz[key];return{parZone:pz};}const ANNEE_COURANTE=AUJOURDHUI.getFullYear();// Version de l'app, affichée en bas du menu — à INCRÉMENTER à chaque publication GitHub.
 // Permet de vérifier d'un coup d'œil que le téléphone a bien la dernière version.
-const APP_VERSION="v168 — 05/12/2026";const MOIS_COURANT=AUJOURDHUI.toISOString().slice(0,7);// "AAAA-MM"
+const APP_VERSION="v169 — 05/12/2026";const MOIS_COURANT=AUJOURDHUI.toISOString().slice(0,7);// "AAAA-MM"
 const annee=iso=>(iso||"").slice(0,4);const moisDe=iso=>(iso||"").slice(0,7);// Espace insécable avant « € » (v146) : un montant ne se coupe jamais en « 99,90 » / « € »
 const eur=n=>(Number(n)||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+"\u00a0€";const moisFr=ym=>{const noms=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];const[y,m]=ym.split("-");return noms[parseInt(m,10)-1]+" "+y;};// Statistiques consommables : stock par article + dépenses (entrées) par mois/an.
 function statsConsommables(consommables){const map={};// nom normalisé -> agrégat
@@ -19150,7 +19157,10 @@ jeunesActifs.forEach(({p})=>{const a=ageJeune(p.date);const nom=p.id||labelJeune
 const ai=indexAbattoirDuLot(abattoir,p);if(nesLot(p)>0&&vivantsSuivis(p,ai>=0?abattoir[ai]:null)===0){aFaire.push({texte:"🐥 "+nom+" : plus aucun vivant → Fin du suivi",page:"poulaillers",vue:"bebe"});return;}// v166 — rappel d'abattage d'après les pesées : poids visé atteint, ou prévu dans les 7 jours
 const pret=pretAbattage(p,(config.poidsAbattage||{})[/caille/.test(normLibelle(p.espece))?"caille":"poule"]);// Pas de rappel sans fin : « atteint » se tait 14 jours après la dernière pesée (lot gardé pour la
 // reproduction…), « dépassée » 14 jours après la date estimée.
-const derPesee=peseesLot(p).slice(-1)[0];const peseeRecente=!!derPesee&&(joursDepuis(derPesee.date)||0)<=14;if(pret&&pret.atteint&&!peseeRecente){/* rien */}else if(pret&&pret.atteint)aFaire.push({texte:"⚖️ "+nom+" : poids visé atteint ("+pret.poids+" g) — prêt à l'abattage",page:"poulaillers",vue:"bebe"});else if(pret&&pret.date&&pret.dans<-14){/* rien */}else if(pret&&pret.date&&pret.dans<0)aFaire.push({texte:"⚖️ "+nom+" : date du poids visé dépassée ("+frDate(pret.date).slice(0,5)+") — repèse le lot",page:"poulaillers",vue:"bebe"});else if(pret&&pret.date&&pret.dans<=7)aFaire.push({texte:"⚖️ "+nom+" : ≈ "+pret.cible+" g "+(pret.dans===0?"aujourd'hui":pret.dans===1?"demain":"dans "+pret.dans+" j (le "+frDate(pret.date).slice(0,5)+")")+" — abattage à prévoir",page:"poulaillers",vue:"bebe"});// Lot logé avec des adultes : son nettoyage est celui de leur zone (rappel de la zone)
+const derPesee=peseesLot(p).slice(-1)[0];const peseeRecente=!!derPesee&&(joursDepuis(derPesee.date)||0)<=14;const nAvantPesee=aFaire.length;if(pret&&pret.atteint&&!peseeRecente){/* rien */}else if(pret&&pret.atteint)aFaire.push({texte:"⚖️ "+nom+" : poids visé atteint ("+pret.poids+" g) — prêt à l'abattage",page:"poulaillers",vue:"bebe"});else if(pret&&pret.date&&pret.dans<-14){/* rien */}else if(pret&&pret.date&&pret.dans<0)aFaire.push({texte:"⚖️ "+nom+" : date du poids visé dépassée ("+frDate(pret.date).slice(0,5)+") — repèse le lot",page:"poulaillers",vue:"bebe"});else if(pret&&pret.date&&pret.dans<=7)aFaire.push({texte:"⚖️ "+nom+" : ≈ "+pret.cible+" g "+(pret.dans===0?"aujourd'hui":pret.dans===1?"demain":"dans "+pret.dans+" j (le "+frDate(pret.date).slice(0,5)+")")+" — abattage à prévoir",page:"poulaillers",vue:"bebe"});// v169 — rappel de pesée : un lot déjà pesé, sans pesée depuis 7 jours (la date estimée et la comparaison des
+// lots ne valent que par des pesées régulières). Une seule ligne ⚖️ par lot ; se tait après 21 jours (lot
+// qu'on ne pèse plus) et dès que le poids visé est atteint.
+const jSansPesee=derPesee?joursDepuis(derPesee.date)||0:0;if(aFaire.length===nAvantPesee&&!(pret&&pret.atteint)&&jSansPesee>=7&&jSansPesee<=21)aFaire.push({texte:"⚖️ "+nom+" : pas pesé depuis "+jSansPesee+" j — pèse quelques animaux",page:"poulaillers",vue:"bebe"});// Lot logé avec des adultes : son nettoyage est celui de leur zone (rappel de la zone)
 const chezAdultes=!!p.zone&&zonesAdultes(config).some(z=>normLibelle(z)===normLibelle(p.zone));// Tâche du jour (période détaillée J1–JnJ) : eau/nourriture/nettoyage non cochés
 if(a.jours>=0&&a.jours<=nJ-1){const dj=(p.jours||{})[a.jours+1]||{};const s=soinZone(p);[!dj.eau&&"eau",!dj.nourriture&&"nourriture"].filter(Boolean)// nettoyage géré par les rappels du lot
 .forEach(m=>{if(!s.manques.includes(m))s.manques.push(m);});}// Rappel de nettoyage du lot (seul soin gardé de soinsJeuneLot : ses anciens produits ne se
