@@ -1155,7 +1155,7 @@
     const ANNEE_COURANTE = AUJOURDHUI.getFullYear();
     // Version de l'app, affichée en bas du menu — à INCRÉMENTER à chaque publication GitHub.
     // Permet de vérifier d'un coup d'œil que le téléphone a bien la dernière version.
-    const APP_VERSION = "v181 — 08/12/2026";
+    const APP_VERSION = "v182 — 08/12/2026";
     const MOIS_COURANT = AUJOURDHUI.toISOString().slice(0, 7);   // "AAAA-MM"
     const annee = (iso) => (iso || "").slice(0, 4);
     const moisDe = (iso) => (iso || "").slice(0, 7);
@@ -10132,8 +10132,9 @@
         if (zonesFiche.filter((x) => !exclue(x)).length <= 1) { setErreurQui("Il faut au moins une zone."); return; }
         setNon((l) => l.concat([z]));
       }
-      // Attendre avant de manger : cochée d'office si un délai est déjà noté ; décochée → 0 et 0
-      const [attendre, setAttendre] = useState(Number(f.delaiOeufs) > 0 || Number(f.delaiViande) > 0);
+      // v182 — s'ouvre en LECTURE (fiche rangée comme une fiche, alignée) quand il y a quelque chose à lire ;
+      // ✏️ Modifier passe aux cases, rangées sur la même grille. Fiche vide : directement les cases.
+      const [lecture, setLecture] = useState(!!(sienne || notice));
       // Durée apprise sur ses « C'est fini » (toutes zones) : affichée sous « Dure environ »
       const appris = dureeApprise(traitements, config, article, null);
       const [v, setV] = useState({
@@ -10159,10 +10160,8 @@
       // Voie : enregistrée (`voie`) dès qu'elle la choisit ; les dosages des autres voies restent dans `v`
       const [voie, setVoie] = useState(voieProduit(config, article) || "eau");   // fiche vide : la voie de la notice
       const [voieChoisie, setVoieChoisie] = useState(false);
-      const [details, setDetails] = useState(false);
       // Texte long (notice) : la case grandit avec lui au lieu de défiler dans 3 lignes
-      const lignes = (t) => Math.min(10, Math.max(2, String(t || "").split("\n").reduce((n, l) => n + Math.ceil((l.length || 1) / 70), 0)));
-      const detailsRemplis = !!(v.indications || v.mode || v.precautions || v.lien || v.duree || Number(v.delaiOeufs) || Number(v.delaiViande));
+      const lignes = (t) => Math.min(10, Math.max(2, String(t || "").split("\n").reduce((n, l) => n + Math.ceil((l.length || 1) / 55), 0)));
       // Champ court dans une phrase (pas de w-full : il ne doit pas prendre toute la ligne)
       const champ = "w-20 min-h-11 border border-slate-300 rounded-lg px-2 py-2 text-base text-center focus:outline-none focus:ring-2 focus:ring-emerald-500";
       const champLarge = "w-28 min-h-11 border border-slate-300 rounded-lg px-2 py-2 text-base text-center focus:outline-none focus:ring-2 focus:ring-emerald-500";
@@ -10182,7 +10181,7 @@
           doseAlim: num(v.doseAlim), doseParKg: num(v.doseParKg), uniteAlim: v.uniteAlim,
           doseExt: num(v.doseExt), uniteExt: v.uniteExt, baseExt: v.baseExt,
           duree: num(v.duree),
-          delaiOeufs: attendre ? num(v.delaiOeufs) || 0 : 0, delaiViande: attendre ? num(v.delaiViande) || 0 : 0,
+          delaiOeufs: num(v.delaiOeufs) || 0, delaiViande: num(v.delaiViande) || 0,
           indications: v.indications.trim(), mode: v.mode.trim(),
           precautions: v.precautions.trim(), lien: v.lien.trim(),
         };
@@ -10198,115 +10197,130 @@
         }));
         onClose();
       }
+      // Une rangée de la fiche : libellé à gauche (même largeur partout), contenu à droite.
+      // Fonction (pas un composant) : sinon les cases perdraient le curseur à chaque frappe.
+      const ligne = (label, contenu, cle) => (
+        <div key={cle || label} className={"grid grid-cols-1 sm:grid-cols-[10rem_minmax(0,1fr)] gap-x-5 gap-y-1 py-3 " + (lecture ? "items-baseline" : "items-start")}>
+          <div className={"text-base font-medium text-slate-500" + (lecture ? "" : " sm:pt-2.5")}>{label}</div>
+          <div className="min-w-0 text-base text-slate-800">{contenu}</div>
+        </div>
+      );
+      const vide = <span className="text-slate-400">—</span>;
+      const texte = (t) => (t ? <p className="whitespace-pre-line leading-relaxed">{t}</p> : vide);
+      const n1 = (x) => nbFr(Number(x));
+      const doseTexte = voie === "eau"
+        ? (Number(v.doseMl) && Number(v.doseParLitres) ? n1(v.doseMl) + " ml pour " + n1(v.doseParLitres) + " L d'eau" : "")
+        : voie === "nourriture"
+          ? (Number(v.doseAlim) ? n1(v.doseAlim) + " " + uniteAccordee(Number(v.doseAlim), v.uniteAlim) + (Number(v.doseParKg) ? " pour " + n1(v.doseParKg) + " kg d'aliment" : " à chaque fois") : "")
+          : (Number(v.doseExt) ? n1(v.doseExt) + " " + uniteAccordee(Number(v.doseExt), v.uniteExt) + " " + v.baseExt : "");
+      const libVoie = { eau: "💧 Dans l'eau", nourriture: "🌾 Dans la nourriture", externe: "🧴 Sur l'animal" }[voie] || "";
+      const zonesOui = zonesFiche.filter((z) => !exclue(z));
+      const dureeTexte = Number(v.duree) ? n1(v.duree) + " jours" : (appris && appris.apprise ? "≈ " + appris.jours + " jours (appris tout seul)" : "");
+      const attenteTexte = [Number(v.delaiOeufs) > 0 ? "🥚 œufs " + n1(v.delaiOeufs) + " j" : "", Number(v.delaiViande) > 0 ? "🍗 viande " + n1(v.delaiViande) + " j" : ""].filter(Boolean).join("   ·   ");
+      const pied = "sticky -bottom-4 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white border-t border-slate-100 rounded-b-xl flex gap-2 sm:justify-end";
+      const btnPied = "flex-1 sm:flex-none min-h-11 px-5 py-2 text-base rounded-lg";
+
+      if (lecture) return (
+        <div>
+          {notice && <p className="text-sm text-slate-500 pb-1">D'après la notice du bidon (pas encore vérifiée par toi).</p>}
+          <div className="divide-y divide-slate-100">
+            {ligne("Type", complement ? "🌿 Complément" : "💊 Traitement")}
+            {ligne("Se donne", libVoie || vide)}
+            {ligne("Dose", doseTexte ? <span className="font-semibold">{doseTexte}</span> : vide)}
+            {ligne("Pour qui", zonesOui.length ? zonesOui.join("  ·  ") : vide)}
+            {ligne("Dure environ", dureeTexte || vide)}
+            {ligne("Attente", attenteTexte || "aucune")}
+            {ligne("À quoi ça sert", texte(v.indications))}
+            {ligne("Mode d'emploi", texte(v.mode))}
+            {ligne("Précautions", texte(v.precautions))}
+            {ligne("Notice", v.lien ? <a href={v.lien} target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline break-all">Ouvrir la notice du fabricant</a> : vide)}
+          </div>
+          <div className={pied}>
+            <button type="button" onClick={onClose} className={btnPied + " border border-slate-300 hover:bg-slate-50"}>Fermer</button>
+            <button type="button" onClick={() => setLecture(false)} className={btnPied + " bg-emerald-600 hover:bg-emerald-700 text-white font-medium"}>✏️ Modifier</button>
+          </div>
+        </div>
+      );
+
+      const zoneTexte = (t, k, ph) => <textarea className={inputClass} rows={lignes(v[k])} value={v[k]} onChange={set(k)} placeholder={ph} aria-label={t} />;
       return (
-        <form onSubmit={submit} className="space-y-5">
-          {notice && <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-base text-amber-800">📋 Remplie avec la notice du bidon. Vérifie, corrige si besoin, puis Enregistrer.</p>}
-          {/* 1. Traitement ou complément */}
-          <LigneAide aide={<p>🌿 Complément : écailles d'huîtres, bloc anisé… Il se donne et se suit comme un traitement (rappels, « C'est fini ») ; il porte juste 🌿 au lieu de 💊 pour le repérer.</p>}>
-            <div className="flex flex-wrap gap-2">
-              {[[false, "💊 Traitement"], [true, "🌿 Complément"]].map(([c, lbl]) => (
-                <button key={lbl} type="button" onClick={() => setComplement(c)} aria-pressed={complement === c} className={puce(complement === c)}>{lbl}</button>
-              ))}
-            </div>
+        <form onSubmit={submit}>
+          <LigneAide className="pb-1" etire aide={<>
+            <p>Remplis seulement ce qui te sert : une case vide ne gêne rien.</p>
+            <p>Dose : celle écrite sur le flacon ou le sac. 💧 Eau : elle est calculée pour chacun de tes abreuvoirs. 🌾 Nourriture : « pour … kg » est facultatif ; vide, la dose est donnée telle quelle à chaque fois (1 poignée, 1 bloc). 🧴 Sur l'animal : par application, ou par animal.</p>
+            <p>Pour qui : décoché, le produit n'est plus proposé ni rappelé dans cette zone (tu peux quand même l'y donner avec « + Autre produit »).</p>
+            <p>Dure environ : combien de temps dure un don (l'eau, le sac). L'app l'apprend toute seule à chaque « C'est fini » ; ce chiffre ne sert que tant qu'elle n'a rien appris.</p>
+            <p>Attente : combien de jours après la fin du don on ne mange pas les œufs ou la viande. Vide = pas d'attente.</p>
+            <p>🌿 Complément : écailles d'huîtres, bloc anisé… Il se donne et se suit comme un traitement ; il porte juste 🌿 au lieu de 💊.</p>
+          </>}>
+            {notice ? <p className="text-sm text-slate-500">Remplie avec la notice du bidon : vérifie, puis Enregistrer.</p> : <p className="text-sm text-slate-500">Remplis ce qui te sert, puis Enregistrer.</p>}
           </LigneAide>
-
-          {/* 2. La voie : seuls ses champs de dose s'affichent */}
-          <div>
-            {/* Même gabarit que « Dose » et « Pour qui ? » (rangée de 44 px de LigneAide) */}
-            <p className="min-h-11 flex items-center text-base font-semibold text-slate-700 mb-1">Comment on le donne ?</p>
-            <div className="grid grid-cols-3 gap-2">
-              {[["eau", "💧", "Eau"], ["nourriture", "🌾", "Nourriture"], ["externe", "🧴", "Sur l'animal"]].map(([id, ic, lbl]) => (
-                <button key={id} type="button" onClick={() => { setVoie(id); setVoieChoisie(true); }} aria-pressed={voie === id}
-                  className={"min-h-11 px-1 py-1 rounded-xl border text-base font-medium leading-tight " + (voie === id ? "bg-emerald-600 border-emerald-600 text-white" : "bg-white border-slate-300 text-slate-700")}>
-                  <span aria-hidden="true">{ic}</span> {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 3. La dose, sur une ligne. Aliment : « pour … kg » facultatif → dose fixe par don (« 1 poignée ») */}
-          <div>
-            <LigneAide className="mb-1" aide={<>
-              <p>La dose écrite sur le flacon ou le sac. Soin du jour s'en sert pour te dire quoi mettre.</p>
-              <p>💧 Eau : ml pour un volume d'eau ; elle est calculée pour chacun de tes abreuvoirs.</p>
-              <p>🌾 Nourriture : « pour … kg d'aliment » est facultatif. Laissé vide, la dose est donnée telle quelle à chaque fois (1 poignée, 1 bloc, 200 g).</p>
-              <p>🧴 Sur l'animal : par application, ou par animal (multipliée par le nombre d'animaux).</p>
-              <p>Rien de rempli : la dose de la notice si l'app la connaît, sinon, dans l'eau seulement, la règle générale des Réglages.</p>
-            </>}>
-              <p className="text-base font-semibold text-slate-700">Dose</p>
-            </LigneAide>
-            <div className="flex flex-wrap items-center gap-2 text-base text-slate-700">
-              {voie === "eau" && <>
-                <input type="number" step="0.1" min="0" className={champ} value={v.doseMl} onChange={set("doseMl")} placeholder="3" aria-label="Quantité en ml" />
-                <span className="whitespace-nowrap">ml pour</span>
-                <input type="number" step="0.1" min="0" className={champ} value={v.doseParLitres} onChange={set("doseParLitres")} placeholder="5" aria-label="Litres d'eau" />
-                <span className="whitespace-nowrap">L d'eau</span>
-              </>}
-              {voie === "nourriture" && <>
-                <input type="number" step="0.1" min="0" className={champ} value={v.doseAlim} onChange={set("doseAlim")} placeholder="1" aria-label="Quantité" />
-                <select className={choix} value={v.uniteAlim} onChange={set("uniteAlim")} aria-label="Unité">{unitesAlim.map((u) => <option key={u} value={u}>{u}</option>)}</select>
-                <span>pour</span>
-                <input type="number" step="0.1" min="0" className={champLarge} value={v.doseParKg} onChange={set("doseParKg")} placeholder="facultatif" aria-label="Kilos d'aliment (facultatif)" />
-                <span className="whitespace-nowrap">kg d'aliment</span>
-              </>}
-              {voie === "externe" && <>
-                <input type="number" step="0.1" min="0" className={champ} value={v.doseExt} onChange={set("doseExt")} placeholder="5" aria-label="Quantité" />
-                <select className={choix} value={v.uniteExt} onChange={set("uniteExt")} aria-label="Unité">{unitesExt.map((u) => <option key={u} value={u}>{u}</option>)}</select>
-                <select className={choix} value={v.baseExt} onChange={set("baseExt")} aria-label="Base">{["par application", "par animal"].map((u) => <option key={u} value={u}>{u}</option>)}</select>
-              </>}
-            </div>
-          </div>
-
-          {/* 4. Pour qui ? : une puce par zone ; décochée = jamais proposé ni rappelé là-bas (`zonesNon`) */}
-          {zonesFiche.length > 0 && (
-            <div>
-              <LigneAide className="mb-1" aide={<p>Coché : le produit va dans cette zone, pour tout le monde qui y vit (les bébés logés avec les adultes aussi). Décoché : il n'y est plus proposé ni rappelé. Tu peux quand même l'y donner avec « + Autre produit ».</p>}>
-                <p className="text-base font-semibold text-slate-700">Pour qui ?</p>
-              </LigneAide>
+          <div className="divide-y divide-slate-100">
+            {ligne("Type",
               <div className="flex flex-wrap gap-2">
-                {zonesFiche.map((z) => {
-                  const on = !exclue(z);
-                  return <button key={z} type="button" onClick={() => basculerZone(z)} aria-pressed={on} className={puce(on)}>{on ? "✓ " : ""}{z}</button>;
-                })}
-              </div>
-              {erreurQui && <p className="text-sm text-red-600 mt-1.5">{erreurQui}</p>}
-            </div>
-          )}
-
-          {/* Plus de détails (replié) : combien de temps dure un don, l'attente avant de manger, la notice */}
-          <div>
-            <button type="button" onClick={() => setDetails((o) => !o)} aria-expanded={details}
-              className="min-h-11 text-base font-medium text-slate-600 hover:text-slate-800">{details ? "▾" : "▸"} Plus de détails{!details && detailsRemplis ? <span className="font-normal text-slate-500"> · déjà rempli</span> : null}</button>
-            {details && (
-              <div className="space-y-4 mt-2">
-                <div>
-                  <LigneAide aide={<p>Combien de temps dure un don (l'eau, le sac, le bloc). Passé ce temps, Soin du jour demande « fini ? ». À chaque « C'est fini », l'app l'apprend toute seule : ce chiffre ne sert que tant qu'elle n'a rien appris.</p>}>
-                    <label className="flex flex-wrap items-center gap-2 text-base text-slate-700">
-                      <span>Dure environ</span>
-                      <input type="number" min="0" className={champ} value={v.duree} onChange={set("duree")} placeholder={appris && appris.apprise ? String(appris.jours) : ""} />
-                      <span>jours</span>
-                    </label>
-                  </LigneAide>
-                  {appris && appris.apprise && <p className="text-sm text-slate-500 mt-1">Appris tout seul : ≈ {appris.jours} j (sur {appris.nb} fois)</p>}
+                {[[false, "💊 Traitement"], [true, "🌿 Complément"]].map(([c, lbl]) => (
+                  <button key={lbl} type="button" onClick={() => setComplement(c)} aria-pressed={complement === c} className={puce(complement === c)}>{lbl}</button>
+                ))}
+              </div>)}
+            {ligne("Se donne",
+              <div className="grid grid-cols-3 gap-2">
+                {[["eau", "💧", "Eau"], ["nourriture", "🌾", "Nourriture"], ["externe", "🧴", "Sur l'animal"]].map(([id, ic, lbl]) => (
+                  <button key={id} type="button" onClick={() => { setVoie(id); setVoieChoisie(true); }} aria-pressed={voie === id}
+                    className={"min-h-11 px-1 py-1 rounded-xl border text-base font-medium leading-tight " + (voie === id ? "bg-emerald-600 border-emerald-600 text-white" : "bg-white border-slate-300 text-slate-700")}>
+                    <span aria-hidden="true">{ic}</span> {lbl}
+                  </button>
+                ))}
+              </div>)}
+            {ligne("Dose",
+              <div className="flex flex-wrap items-center gap-2 text-slate-700">
+                {voie === "eau" && <>
+                  <input type="number" step="0.1" min="0" className={champ} value={v.doseMl} onChange={set("doseMl")} placeholder="3" aria-label="Quantité en ml" />
+                  <span className="whitespace-nowrap">ml pour</span>
+                  <input type="number" step="0.1" min="0" className={champ} value={v.doseParLitres} onChange={set("doseParLitres")} placeholder="5" aria-label="Litres d'eau" />
+                  <span className="whitespace-nowrap">L d'eau</span>
+                </>}
+                {voie === "nourriture" && <>
+                  <input type="number" step="0.1" min="0" className={champ} value={v.doseAlim} onChange={set("doseAlim")} placeholder="1" aria-label="Quantité" />
+                  <select className={choix} value={v.uniteAlim} onChange={set("uniteAlim")} aria-label="Unité">{unitesAlim.map((u) => <option key={u} value={u}>{u}</option>)}</select>
+                  <span>pour</span>
+                  <input type="number" step="0.1" min="0" className={champ} value={v.doseParKg} onChange={set("doseParKg")} placeholder="—" aria-label="Kilos d'aliment (facultatif)" />
+                  <span className="whitespace-nowrap">kg d'aliment</span>
+                </>}
+                {voie === "externe" && <>
+                  <input type="number" step="0.1" min="0" className={champ} value={v.doseExt} onChange={set("doseExt")} placeholder="5" aria-label="Quantité" />
+                  <select className={choix} value={v.uniteExt} onChange={set("uniteExt")} aria-label="Unité">{unitesExt.map((u) => <option key={u} value={u}>{u}</option>)}</select>
+                  <select className={choix} value={v.baseExt} onChange={set("baseExt")} aria-label="Base">{["par application", "par animal"].map((u) => <option key={u} value={u}>{u}</option>)}</select>
+                </>}
+              </div>)}
+            {zonesFiche.length > 0 && ligne("Pour qui",
+              <div>
+                <div className="flex flex-wrap gap-2">
+                  {zonesFiche.map((z) => {
+                    const on = !exclue(z);
+                    return <button key={z} type="button" onClick={() => basculerZone(z)} aria-pressed={on} className={puce(on)}>{on ? "✓ " : ""}{z}</button>;
+                  })}
                 </div>
-                <div>
-                  <label className="flex items-center gap-3 min-h-11 text-base text-slate-700 cursor-pointer">
-                    <input type="checkbox" checked={attendre} onChange={(e) => setAttendre(e.target.checked)} className={CASE} />
-                    <span>Attendre avant de manger</span>
-                  </label>
-                  {attendre && (
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-1 text-base text-slate-700">
-                      <label className="flex items-center gap-2">🥚 œufs <input type="number" min="0" className={champ} value={v.delaiOeufs} onChange={set("delaiOeufs")} placeholder="0" /> j</label>
-                      <label className="flex items-center gap-2">🍗 viande <input type="number" min="0" className={champ} value={v.delaiViande} onChange={set("delaiViande")} placeholder="0" /> j</label>
-                    </div>
-                  )}
-                </div>
-                <Field label="Indications (à quoi ça sert)"><textarea className={inputClass} rows={lignes(v.indications)} value={v.indications} onChange={set("indications")} placeholder="ex. vermifuge — vers ronds et plats" /></Field>
-                <Field label="Mode d'emploi"><textarea className={inputClass} rows={lignes(v.mode)} value={v.mode} onChange={set("mode")} placeholder="ex. dans l'eau de boisson, renouveler chaque jour, à l'abri de la lumière" /></Field>
-                <Field label="Précautions"><textarea className={inputClass} rows={lignes(v.precautions)} value={v.precautions} onChange={set("precautions")} placeholder="ex. ne pas associer à …, gants recommandés" /></Field>
-                <Field label="Lien (notice du fabricant)"><input className={inputClass} value={v.lien} onChange={set("lien")} placeholder="https://…" /></Field>
-              </div>
-            )}
+                {erreurQui && <p className="text-sm text-red-600 mt-1.5">{erreurQui}</p>}
+              </div>)}
+            {ligne("Dure environ",
+              <div className="flex flex-wrap items-center gap-2 text-slate-700">
+                <input type="number" min="0" className={champ} value={v.duree} onChange={set("duree")} placeholder={appris && appris.apprise ? String(appris.jours) : ""} aria-label="Dure environ, en jours" />
+                <span>jours</span>
+                {appris && appris.apprise && <span className="text-sm text-slate-500">appris tout seul : ≈ {appris.jours} j (sur {appris.nb} fois)</span>}
+              </div>)}
+            {ligne("Attente",
+              <div className="flex flex-wrap items-center gap-2 text-slate-700">
+                <span>🥚 œufs</span>
+                <input type="number" min="0" className={champ} value={v.delaiOeufs} onChange={set("delaiOeufs")} placeholder="0" aria-label="Attente œufs, en jours" />
+                <span className="mr-4">j</span>
+                <span>🍗 viande</span>
+                <input type="number" min="0" className={champ} value={v.delaiViande} onChange={set("delaiViande")} placeholder="0" aria-label="Attente viande, en jours" />
+                <span>j</span>
+              </div>)}
+            {ligne("À quoi ça sert", zoneTexte("À quoi ça sert", "indications", "ex. vermifuge — vers ronds et plats"))}
+            {ligne("Mode d'emploi", zoneTexte("Mode d'emploi", "mode", "ex. dans l'eau, renouveler chaque jour"))}
+            {ligne("Précautions", zoneTexte("Précautions", "precautions", "ex. ne pas associer à …"))}
+            {ligne("Notice", <input className={inputClass} value={v.lien} onChange={set("lien")} placeholder="https://… (lien vers la notice du fabricant)" aria-label="Lien vers la notice du fabricant" />)}
           </div>
           <FormButtons onClose={onClose} />
         </form>
@@ -18995,7 +19009,7 @@
        type="text/plain" : le navigateur ne l'exécute pas tout seul, on le lance nous-mêmes
        après vérification. Régénéré par `python3 outils/recompiler.py` après toute
        modification du bloc #appsrc ci-dessus. NE PAS ÉDITER À LA MAIN. -->
-  <script type="text/plain" id="appjs" data-sig="1325334:78912dc6">function _extends(){return _extends=Object.assign?Object.assign.bind():function(n){for(var e=1;e<arguments.length;e++){var t=arguments[e];for(var r in t)({}).hasOwnProperty.call(t,r)&&(n[r]=t[r]);}return n;},_extends.apply(null,arguments);}const{useState,useEffect,useRef,useContext,createContext}=React;// --- Constantes métier ---
+  <script type="text/plain" id="appjs" data-sig="1326526:245f4319">function _extends(){return _extends=Object.assign?Object.assign.bind():function(n){for(var e=1;e<arguments.length;e++){var t=arguments[e];for(var r in t)({}).hasOwnProperty.call(t,r)&&(n[r]=t[r]);}return n;},_extends.apply(null,arguments);}const{useState,useEffect,useRef,useContext,createContext}=React;// --- Constantes métier ---
 const DUREE={poule:21,caille:17};// jours d'incubation
 const CAPACITE={poule:120,caille:240};// œufs / couveuse (repli si la couveuse n'a pas sa capacité propre)
 // Parc de couveuses par défaut — modifiable dans Réglages (ajout d'une 3ᵉ couveuse, capacités…).
@@ -19183,7 +19197,7 @@ function joursApresMorts(p,jour,majJour){const jours={...(p&&p.jours||{}),[jour]
 // que décocher la zone ne retire que lui. Changé à la main dans le suivi du lot : la marque part.
 function sansMarqueZone(d,key){if(!d||!(d.parZone||{})[key])return{};const pz={...d.parZone};delete pz[key];return{parZone:pz};}const ANNEE_COURANTE=AUJOURDHUI.getFullYear();// Version de l'app, affichée en bas du menu — à INCRÉMENTER à chaque publication GitHub.
 // Permet de vérifier d'un coup d'œil que le téléphone a bien la dernière version.
-const APP_VERSION="v181 — 08/12/2026";const MOIS_COURANT=AUJOURDHUI.toISOString().slice(0,7);// "AAAA-MM"
+const APP_VERSION="v182 — 08/12/2026";const MOIS_COURANT=AUJOURDHUI.toISOString().slice(0,7);// "AAAA-MM"
 const annee=iso=>(iso||"").slice(0,4);const moisDe=iso=>(iso||"").slice(0,7);// Espace insécable avant « € » (v146) : un montant ne se coupe jamais en « 99,90 » / « € »
 const eur=n=>(Number(n)||0).toLocaleString("fr-FR",{minimumFractionDigits:2,maximumFractionDigits:2})+"\u00a0€";const moisFr=ym=>{const noms=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];const[y,m]=ym.split("-");return noms[parseInt(m,10)-1]+" "+y;};// Statistiques consommables : stock par article + dépenses (entrées) par mois/an.
 function statsConsommables(consommables){const map={};// nom normalisé -> agrégat
@@ -20291,18 +20305,21 @@ function FicheProduitForm({article,onClose}){const{config,setConfig,traitements}
 // vides ; elle vérifie et enregistre. Sans la durée : celle de la notice est une durée de cure.
 const sienne=ficheProduit(config,article);const notice=sienne?null:ficheNotice(article);const f=sienne||(notice?{...notice,duree:""}:{});// Complément (écailles, bloc anisé) : 🌿 au lieu de 💊, rien d'autre ne change
 const[complement,setComplement]=useState(f.type==="complement");// Pour qui ? : une puce par zone, cochée = permise ; on range les décochées (`zonesNon`)
-const zonesFiche=config.zones||[];const[non,setNon]=useState(()=>(Array.isArray(f.zonesNon)?f.zonesNon:[]).filter(z=>zonesFiche.some(x=>normLibelle(x)===normLibelle(z))));const exclue=z=>non.some(x=>normLibelle(x)===normLibelle(z));const[erreurQui,setErreurQui]=useState("");function basculerZone(z){if(exclue(z)){setNon(l=>l.filter(x=>normLibelle(x)!==normLibelle(z)));setErreurQui("");return;}if(zonesFiche.filter(x=>!exclue(x)).length<=1){setErreurQui("Il faut au moins une zone.");return;}setNon(l=>l.concat([z]));}// Attendre avant de manger : cochée d'office si un délai est déjà noté ; décochée → 0 et 0
-const[attendre,setAttendre]=useState(Number(f.delaiOeufs)>0||Number(f.delaiViande)>0);// Durée apprise sur ses « C'est fini » (toutes zones) : affichée sous « Dure environ »
+const zonesFiche=config.zones||[];const[non,setNon]=useState(()=>(Array.isArray(f.zonesNon)?f.zonesNon:[]).filter(z=>zonesFiche.some(x=>normLibelle(x)===normLibelle(z))));const exclue=z=>non.some(x=>normLibelle(x)===normLibelle(z));const[erreurQui,setErreurQui]=useState("");function basculerZone(z){if(exclue(z)){setNon(l=>l.filter(x=>normLibelle(x)!==normLibelle(z)));setErreurQui("");return;}if(zonesFiche.filter(x=>!exclue(x)).length<=1){setErreurQui("Il faut au moins une zone.");return;}setNon(l=>l.concat([z]));}// v182 — s'ouvre en LECTURE (fiche rangée comme une fiche, alignée) quand il y a quelque chose à lire ;
+// ✏️ Modifier passe aux cases, rangées sur la même grille. Fiche vide : directement les cases.
+const[lecture,setLecture]=useState(!!(sienne||notice));// Durée apprise sur ses « C'est fini » (toutes zones) : affichée sous « Dure environ »
 const appris=dureeApprise(traitements,config,article,null);const[v,setV]=useState({doseMl:f.doseMl!=null?String(f.doseMl):"",doseParLitres:f.doseParLitres!=null?String(f.doseParLitres):"",doseAlim:f.doseAlim!=null?String(f.doseAlim):"",doseParKg:f.doseParKg!=null?String(f.doseParKg):"",uniteAlim:f.uniteAlim||"g",doseExt:f.doseExt!=null?String(f.doseExt):"",uniteExt:f.uniteExt||"ml",baseExt:f.baseExt||"par application",duree:f.duree!=null?String(f.duree):"",// 0 rangé → champ vide (« 0 » en gris) : on coche et on tape le nombre, sans effacer d'abord
 delaiOeufs:Number(f.delaiOeufs)>0?String(f.delaiOeufs):"",delaiViande:Number(f.delaiViande)>0?String(f.delaiViande):"",indications:f.indications||"",mode:f.mode||"",precautions:f.precautions||"",lien:f.lien||""});const set=k=>e=>setV(o=>({...o,[k]:e.target.value}));const num=x=>x===""?"":Number(x)||0;// Voie : enregistrée (`voie`) dès qu'elle la choisit ; les dosages des autres voies restent dans `v`
 const[voie,setVoie]=useState(voieProduit(config,article)||"eau");// fiche vide : la voie de la notice
-const[voieChoisie,setVoieChoisie]=useState(false);const[details,setDetails]=useState(false);// Texte long (notice) : la case grandit avec lui au lieu de défiler dans 3 lignes
-const lignes=t=>Math.min(10,Math.max(2,String(t||"").split("\n").reduce((n,l)=>n+Math.ceil((l.length||1)/70),0)));const detailsRemplis=!!(v.indications||v.mode||v.precautions||v.lien||v.duree||Number(v.delaiOeufs)||Number(v.delaiViande));// Champ court dans une phrase (pas de w-full : il ne doit pas prendre toute la ligne)
+const[voieChoisie,setVoieChoisie]=useState(false);// Texte long (notice) : la case grandit avec lui au lieu de défiler dans 3 lignes
+const lignes=t=>Math.min(10,Math.max(2,String(t||"").split("\n").reduce((n,l)=>n+Math.ceil((l.length||1)/55),0)));// Champ court dans une phrase (pas de w-full : il ne doit pas prendre toute la ligne)
 const champ="w-20 min-h-11 border border-slate-300 rounded-lg px-2 py-2 text-base text-center focus:outline-none focus:ring-2 focus:ring-emerald-500";const champLarge="w-28 min-h-11 border border-slate-300 rounded-lg px-2 py-2 text-base text-center focus:outline-none focus:ring-2 focus:ring-emerald-500";const choix="min-h-11 border border-slate-300 rounded-lg px-2 py-2 text-base bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500";// Unités de l'aliment : celle déjà rangée reste proposée même si elle n'est pas dans la liste
 const unitesAlim=["g","kg","ml","dose","poignée","bloc","sachet","louche"];if(v.uniteAlim&&!unitesAlim.includes(v.uniteAlim))unitesAlim.push(v.uniteAlim);const unitesExt=["ml","g","pulvérisation","pincée"];if(v.uniteExt&&!unitesExt.includes(v.uniteExt))unitesExt.push(v.uniteExt);// Puce ronde (type, pour qui) : verte et cochée quand elle est choisie
 const puce=on=>"min-h-10 px-3 rounded-full border text-sm font-medium whitespace-nowrap "+(on?"bg-emerald-600 border-emerald-600 text-white":"bg-white border-slate-300 text-slate-500 hover:bg-slate-50");function submit(e){e.preventDefault();const fiche={...f,// garde les champs que ce formulaire ne montre pas (ex. `voie` déjà choisie)
-doseMl:num(v.doseMl),doseParLitres:num(v.doseParLitres),doseAlim:num(v.doseAlim),doseParKg:num(v.doseParKg),uniteAlim:v.uniteAlim,doseExt:num(v.doseExt),uniteExt:v.uniteExt,baseExt:v.baseExt,duree:num(v.duree),delaiOeufs:attendre?num(v.delaiOeufs)||0:0,delaiViande:attendre?num(v.delaiViande)||0:0,indications:v.indications.trim(),mode:v.mode.trim(),precautions:v.precautions.trim(),lien:v.lien.trim()};if(voieChoisie)fiche.voie=voie;if(complement)fiche.type="complement";else delete fiche.type;// Zones décochées, écrites comme dans les Réglages ; aucune → pas de champ (tout le monde)
-const zn=zonesFiche.filter(exclue);if(zn.length)fiche.zonesNon=zn;else delete fiche.zonesNon;const cle=memArticleKey(article);setConfig(c=>({...c,memoireArticles:{...(c.memoireArticles||{}),[cle]:{...((c.memoireArticles||{})[cle]||{article}),article,fiche}}}));onClose();}return/*#__PURE__*/React.createElement("form",{onSubmit:submit,className:"space-y-5"},notice&&/*#__PURE__*/React.createElement("p",{className:"rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-base text-amber-800"},"\uD83D\uDCCB Remplie avec la notice du bidon. V\xE9rifie, corrige si besoin, puis Enregistrer."),/*#__PURE__*/React.createElement(LigneAide,{aide:/*#__PURE__*/React.createElement("p",null,"\uD83C\uDF3F Compl\xE9ment : \xE9cailles d'hu\xEEtres, bloc anis\xE9\u2026 Il se donne et se suit comme un traitement (rappels, \xAB C'est fini \xBB) ; il porte juste \uD83C\uDF3F au lieu de \uD83D\uDC8A pour le rep\xE9rer.")},/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap gap-2"},[[false,"💊 Traitement"],[true,"🌿 Complément"]].map(([c,lbl])=>/*#__PURE__*/React.createElement("button",{key:lbl,type:"button",onClick:()=>setComplement(c),"aria-pressed":complement===c,className:puce(complement===c)},lbl)))),/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement("p",{className:"min-h-11 flex items-center text-base font-semibold text-slate-700 mb-1"},"Comment on le donne ?"),/*#__PURE__*/React.createElement("div",{className:"grid grid-cols-3 gap-2"},[["eau","💧","Eau"],["nourriture","🌾","Nourriture"],["externe","🧴","Sur l'animal"]].map(([id,ic,lbl])=>/*#__PURE__*/React.createElement("button",{key:id,type:"button",onClick:()=>{setVoie(id);setVoieChoisie(true);},"aria-pressed":voie===id,className:"min-h-11 px-1 py-1 rounded-xl border text-base font-medium leading-tight "+(voie===id?"bg-emerald-600 border-emerald-600 text-white":"bg-white border-slate-300 text-slate-700")},/*#__PURE__*/React.createElement("span",{"aria-hidden":"true"},ic)," ",lbl)))),/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement(LigneAide,{className:"mb-1",aide:/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("p",null,"La dose \xE9crite sur le flacon ou le sac. Soin du jour s'en sert pour te dire quoi mettre."),/*#__PURE__*/React.createElement("p",null,"\uD83D\uDCA7 Eau : ml pour un volume d'eau ; elle est calcul\xE9e pour chacun de tes abreuvoirs."),/*#__PURE__*/React.createElement("p",null,"\uD83C\uDF3E Nourriture : \xAB pour \u2026 kg d'aliment \xBB est facultatif. Laiss\xE9 vide, la dose est donn\xE9e telle quelle \xE0 chaque fois (1 poign\xE9e, 1 bloc, 200 g)."),/*#__PURE__*/React.createElement("p",null,"\uD83E\uDDF4 Sur l'animal : par application, ou par animal (multipli\xE9e par le nombre d'animaux)."),/*#__PURE__*/React.createElement("p",null,"Rien de rempli : la dose de la notice si l'app la conna\xEEt, sinon, dans l'eau seulement, la r\xE8gle g\xE9n\xE9rale des R\xE9glages."))},/*#__PURE__*/React.createElement("p",{className:"text-base font-semibold text-slate-700"},"Dose")),/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap items-center gap-2 text-base text-slate-700"},voie==="eau"&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseMl,onChange:set("doseMl"),placeholder:"3","aria-label":"Quantit\xE9 en ml"}),/*#__PURE__*/React.createElement("span",{className:"whitespace-nowrap"},"ml pour"),/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseParLitres,onChange:set("doseParLitres"),placeholder:"5","aria-label":"Litres d'eau"}),/*#__PURE__*/React.createElement("span",{className:"whitespace-nowrap"},"L d'eau")),voie==="nourriture"&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseAlim,onChange:set("doseAlim"),placeholder:"1","aria-label":"Quantit\xE9"}),/*#__PURE__*/React.createElement("select",{className:choix,value:v.uniteAlim,onChange:set("uniteAlim"),"aria-label":"Unit\xE9"},unitesAlim.map(u=>/*#__PURE__*/React.createElement("option",{key:u,value:u},u))),/*#__PURE__*/React.createElement("span",null,"pour"),/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champLarge,value:v.doseParKg,onChange:set("doseParKg"),placeholder:"facultatif","aria-label":"Kilos d'aliment (facultatif)"}),/*#__PURE__*/React.createElement("span",{className:"whitespace-nowrap"},"kg d'aliment")),voie==="externe"&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseExt,onChange:set("doseExt"),placeholder:"5","aria-label":"Quantit\xE9"}),/*#__PURE__*/React.createElement("select",{className:choix,value:v.uniteExt,onChange:set("uniteExt"),"aria-label":"Unit\xE9"},unitesExt.map(u=>/*#__PURE__*/React.createElement("option",{key:u,value:u},u))),/*#__PURE__*/React.createElement("select",{className:choix,value:v.baseExt,onChange:set("baseExt"),"aria-label":"Base"},["par application","par animal"].map(u=>/*#__PURE__*/React.createElement("option",{key:u,value:u},u)))))),zonesFiche.length>0&&/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement(LigneAide,{className:"mb-1",aide:/*#__PURE__*/React.createElement("p",null,"Coch\xE9 : le produit va dans cette zone, pour tout le monde qui y vit (les b\xE9b\xE9s log\xE9s avec les adultes aussi). D\xE9coch\xE9 : il n'y est plus propos\xE9 ni rappel\xE9. Tu peux quand m\xEAme l'y donner avec \xAB + Autre produit \xBB.")},/*#__PURE__*/React.createElement("p",{className:"text-base font-semibold text-slate-700"},"Pour qui ?")),/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap gap-2"},zonesFiche.map(z=>{const on=!exclue(z);return/*#__PURE__*/React.createElement("button",{key:z,type:"button",onClick:()=>basculerZone(z),"aria-pressed":on,className:puce(on)},on?"✓ ":"",z);})),erreurQui&&/*#__PURE__*/React.createElement("p",{className:"text-sm text-red-600 mt-1.5"},erreurQui)),/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement("button",{type:"button",onClick:()=>setDetails(o=>!o),"aria-expanded":details,className:"min-h-11 text-base font-medium text-slate-600 hover:text-slate-800"},details?"▾":"▸"," Plus de d\xE9tails",!details&&detailsRemplis?/*#__PURE__*/React.createElement("span",{className:"font-normal text-slate-500"}," \xB7 d\xE9j\xE0 rempli"):null),details&&/*#__PURE__*/React.createElement("div",{className:"space-y-4 mt-2"},/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement(LigneAide,{aide:/*#__PURE__*/React.createElement("p",null,"Combien de temps dure un don (l'eau, le sac, le bloc). Pass\xE9 ce temps, Soin du jour demande \xAB fini ? \xBB. \xC0 chaque \xAB C'est fini \xBB, l'app l'apprend toute seule : ce chiffre ne sert que tant qu'elle n'a rien appris.")},/*#__PURE__*/React.createElement("label",{className:"flex flex-wrap items-center gap-2 text-base text-slate-700"},/*#__PURE__*/React.createElement("span",null,"Dure environ"),/*#__PURE__*/React.createElement("input",{type:"number",min:"0",className:champ,value:v.duree,onChange:set("duree"),placeholder:appris&&appris.apprise?String(appris.jours):""}),/*#__PURE__*/React.createElement("span",null,"jours"))),appris&&appris.apprise&&/*#__PURE__*/React.createElement("p",{className:"text-sm text-slate-500 mt-1"},"Appris tout seul : \u2248 ",appris.jours," j (sur ",appris.nb," fois)")),/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement("label",{className:"flex items-center gap-3 min-h-11 text-base text-slate-700 cursor-pointer"},/*#__PURE__*/React.createElement("input",{type:"checkbox",checked:attendre,onChange:e=>setAttendre(e.target.checked),className:CASE}),/*#__PURE__*/React.createElement("span",null,"Attendre avant de manger")),attendre&&/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap items-center gap-x-5 gap-y-2 mt-1 text-base text-slate-700"},/*#__PURE__*/React.createElement("label",{className:"flex items-center gap-2"},"\uD83E\uDD5A \u0153ufs ",/*#__PURE__*/React.createElement("input",{type:"number",min:"0",className:champ,value:v.delaiOeufs,onChange:set("delaiOeufs"),placeholder:"0"})," j"),/*#__PURE__*/React.createElement("label",{className:"flex items-center gap-2"},"\uD83C\uDF57 viande ",/*#__PURE__*/React.createElement("input",{type:"number",min:"0",className:champ,value:v.delaiViande,onChange:set("delaiViande"),placeholder:"0"})," j"))),/*#__PURE__*/React.createElement(Field,{label:"Indications (\xE0 quoi \xE7a sert)"},/*#__PURE__*/React.createElement("textarea",{className:inputClass,rows:lignes(v.indications),value:v.indications,onChange:set("indications"),placeholder:"ex. vermifuge \u2014 vers ronds et plats"})),/*#__PURE__*/React.createElement(Field,{label:"Mode d'emploi"},/*#__PURE__*/React.createElement("textarea",{className:inputClass,rows:lignes(v.mode),value:v.mode,onChange:set("mode"),placeholder:"ex. dans l'eau de boisson, renouveler chaque jour, \xE0 l'abri de la lumi\xE8re"})),/*#__PURE__*/React.createElement(Field,{label:"Pr\xE9cautions"},/*#__PURE__*/React.createElement("textarea",{className:inputClass,rows:lignes(v.precautions),value:v.precautions,onChange:set("precautions"),placeholder:"ex. ne pas associer \xE0 \u2026, gants recommand\xE9s"})),/*#__PURE__*/React.createElement(Field,{label:"Lien (notice du fabricant)"},/*#__PURE__*/React.createElement("input",{className:inputClass,value:v.lien,onChange:set("lien"),placeholder:"https://\u2026"})))),/*#__PURE__*/React.createElement(FormButtons,{onClose:onClose}));}function InventaireConsommables({vueInit}){const{consommables,config,setConfig,majLigne,supprimerLigne,patchLigne,reproducteurs,poussins,abattoir}=useData();const setUrgent=article=>setConfig(c=>({...c,articlesUrgents:toggleArticleUrgent(c,article)}));const setMasque=article=>setConfig(c=>({...c,articlesMasques:toggleArticleMasque(c,article)}));// Corrige l'unité d'un article : l'unité vit sur chaque mouvement, donc on les renomme tous
+doseMl:num(v.doseMl),doseParLitres:num(v.doseParLitres),doseAlim:num(v.doseAlim),doseParKg:num(v.doseParKg),uniteAlim:v.uniteAlim,doseExt:num(v.doseExt),uniteExt:v.uniteExt,baseExt:v.baseExt,duree:num(v.duree),delaiOeufs:num(v.delaiOeufs)||0,delaiViande:num(v.delaiViande)||0,indications:v.indications.trim(),mode:v.mode.trim(),precautions:v.precautions.trim(),lien:v.lien.trim()};if(voieChoisie)fiche.voie=voie;if(complement)fiche.type="complement";else delete fiche.type;// Zones décochées, écrites comme dans les Réglages ; aucune → pas de champ (tout le monde)
+const zn=zonesFiche.filter(exclue);if(zn.length)fiche.zonesNon=zn;else delete fiche.zonesNon;const cle=memArticleKey(article);setConfig(c=>({...c,memoireArticles:{...(c.memoireArticles||{}),[cle]:{...((c.memoireArticles||{})[cle]||{article}),article,fiche}}}));onClose();}// Une rangée de la fiche : libellé à gauche (même largeur partout), contenu à droite.
+// Fonction (pas un composant) : sinon les cases perdraient le curseur à chaque frappe.
+const ligne=(label,contenu,cle)=>/*#__PURE__*/React.createElement("div",{key:cle||label,className:"grid grid-cols-1 sm:grid-cols-[10rem_minmax(0,1fr)] gap-x-5 gap-y-1 py-3 "+(lecture?"items-baseline":"items-start")},/*#__PURE__*/React.createElement("div",{className:"text-base font-medium text-slate-500"+(lecture?"":" sm:pt-2.5")},label),/*#__PURE__*/React.createElement("div",{className:"min-w-0 text-base text-slate-800"},contenu));const vide=/*#__PURE__*/React.createElement("span",{className:"text-slate-400"},"\u2014");const texte=t=>t?/*#__PURE__*/React.createElement("p",{className:"whitespace-pre-line leading-relaxed"},t):vide;const n1=x=>nbFr(Number(x));const doseTexte=voie==="eau"?Number(v.doseMl)&&Number(v.doseParLitres)?n1(v.doseMl)+" ml pour "+n1(v.doseParLitres)+" L d'eau":"":voie==="nourriture"?Number(v.doseAlim)?n1(v.doseAlim)+" "+uniteAccordee(Number(v.doseAlim),v.uniteAlim)+(Number(v.doseParKg)?" pour "+n1(v.doseParKg)+" kg d'aliment":" à chaque fois"):"":Number(v.doseExt)?n1(v.doseExt)+" "+uniteAccordee(Number(v.doseExt),v.uniteExt)+" "+v.baseExt:"";const libVoie={eau:"💧 Dans l'eau",nourriture:"🌾 Dans la nourriture",externe:"🧴 Sur l'animal"}[voie]||"";const zonesOui=zonesFiche.filter(z=>!exclue(z));const dureeTexte=Number(v.duree)?n1(v.duree)+" jours":appris&&appris.apprise?"≈ "+appris.jours+" jours (appris tout seul)":"";const attenteTexte=[Number(v.delaiOeufs)>0?"🥚 œufs "+n1(v.delaiOeufs)+" j":"",Number(v.delaiViande)>0?"🍗 viande "+n1(v.delaiViande)+" j":""].filter(Boolean).join("   ·   ");const pied="sticky -bottom-4 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white border-t border-slate-100 rounded-b-xl flex gap-2 sm:justify-end";const btnPied="flex-1 sm:flex-none min-h-11 px-5 py-2 text-base rounded-lg";if(lecture)return/*#__PURE__*/React.createElement("div",null,notice&&/*#__PURE__*/React.createElement("p",{className:"text-sm text-slate-500 pb-1"},"D'apr\xE8s la notice du bidon (pas encore v\xE9rifi\xE9e par toi)."),/*#__PURE__*/React.createElement("div",{className:"divide-y divide-slate-100"},ligne("Type",complement?"🌿 Complément":"💊 Traitement"),ligne("Se donne",libVoie||vide),ligne("Dose",doseTexte?/*#__PURE__*/React.createElement("span",{className:"font-semibold"},doseTexte):vide),ligne("Pour qui",zonesOui.length?zonesOui.join("  ·  "):vide),ligne("Dure environ",dureeTexte||vide),ligne("Attente",attenteTexte||"aucune"),ligne("À quoi ça sert",texte(v.indications)),ligne("Mode d'emploi",texte(v.mode)),ligne("Précautions",texte(v.precautions)),ligne("Notice",v.lien?/*#__PURE__*/React.createElement("a",{href:v.lien,target:"_blank",rel:"noopener noreferrer",className:"text-emerald-700 underline break-all"},"Ouvrir la notice du fabricant"):vide)),/*#__PURE__*/React.createElement("div",{className:pied},/*#__PURE__*/React.createElement("button",{type:"button",onClick:onClose,className:btnPied+" border border-slate-300 hover:bg-slate-50"},"Fermer"),/*#__PURE__*/React.createElement("button",{type:"button",onClick:()=>setLecture(false),className:btnPied+" bg-emerald-600 hover:bg-emerald-700 text-white font-medium"},"\u270F\uFE0F Modifier")));const zoneTexte=(t,k,ph)=>/*#__PURE__*/React.createElement("textarea",{className:inputClass,rows:lignes(v[k]),value:v[k],onChange:set(k),placeholder:ph,"aria-label":t});return/*#__PURE__*/React.createElement("form",{onSubmit:submit},/*#__PURE__*/React.createElement(LigneAide,{className:"pb-1",etire:true,aide:/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("p",null,"Remplis seulement ce qui te sert : une case vide ne g\xEAne rien."),/*#__PURE__*/React.createElement("p",null,"Dose : celle \xE9crite sur le flacon ou le sac. \uD83D\uDCA7 Eau : elle est calcul\xE9e pour chacun de tes abreuvoirs. \uD83C\uDF3E Nourriture : \xAB pour \u2026 kg \xBB est facultatif ; vide, la dose est donn\xE9e telle quelle \xE0 chaque fois (1 poign\xE9e, 1 bloc). \uD83E\uDDF4 Sur l'animal : par application, ou par animal."),/*#__PURE__*/React.createElement("p",null,"Pour qui : d\xE9coch\xE9, le produit n'est plus propos\xE9 ni rappel\xE9 dans cette zone (tu peux quand m\xEAme l'y donner avec \xAB + Autre produit \xBB)."),/*#__PURE__*/React.createElement("p",null,"Dure environ : combien de temps dure un don (l'eau, le sac). L'app l'apprend toute seule \xE0 chaque \xAB C'est fini \xBB ; ce chiffre ne sert que tant qu'elle n'a rien appris."),/*#__PURE__*/React.createElement("p",null,"Attente : combien de jours apr\xE8s la fin du don on ne mange pas les \u0153ufs ou la viande. Vide = pas d'attente."),/*#__PURE__*/React.createElement("p",null,"\uD83C\uDF3F Compl\xE9ment : \xE9cailles d'hu\xEEtres, bloc anis\xE9\u2026 Il se donne et se suit comme un traitement ; il porte juste \uD83C\uDF3F au lieu de \uD83D\uDC8A."))},notice?/*#__PURE__*/React.createElement("p",{className:"text-sm text-slate-500"},"Remplie avec la notice du bidon : v\xE9rifie, puis Enregistrer."):/*#__PURE__*/React.createElement("p",{className:"text-sm text-slate-500"},"Remplis ce qui te sert, puis Enregistrer.")),/*#__PURE__*/React.createElement("div",{className:"divide-y divide-slate-100"},ligne("Type",/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap gap-2"},[[false,"💊 Traitement"],[true,"🌿 Complément"]].map(([c,lbl])=>/*#__PURE__*/React.createElement("button",{key:lbl,type:"button",onClick:()=>setComplement(c),"aria-pressed":complement===c,className:puce(complement===c)},lbl)))),ligne("Se donne",/*#__PURE__*/React.createElement("div",{className:"grid grid-cols-3 gap-2"},[["eau","💧","Eau"],["nourriture","🌾","Nourriture"],["externe","🧴","Sur l'animal"]].map(([id,ic,lbl])=>/*#__PURE__*/React.createElement("button",{key:id,type:"button",onClick:()=>{setVoie(id);setVoieChoisie(true);},"aria-pressed":voie===id,className:"min-h-11 px-1 py-1 rounded-xl border text-base font-medium leading-tight "+(voie===id?"bg-emerald-600 border-emerald-600 text-white":"bg-white border-slate-300 text-slate-700")},/*#__PURE__*/React.createElement("span",{"aria-hidden":"true"},ic)," ",lbl)))),ligne("Dose",/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap items-center gap-2 text-slate-700"},voie==="eau"&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseMl,onChange:set("doseMl"),placeholder:"3","aria-label":"Quantit\xE9 en ml"}),/*#__PURE__*/React.createElement("span",{className:"whitespace-nowrap"},"ml pour"),/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseParLitres,onChange:set("doseParLitres"),placeholder:"5","aria-label":"Litres d'eau"}),/*#__PURE__*/React.createElement("span",{className:"whitespace-nowrap"},"L d'eau")),voie==="nourriture"&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseAlim,onChange:set("doseAlim"),placeholder:"1","aria-label":"Quantit\xE9"}),/*#__PURE__*/React.createElement("select",{className:choix,value:v.uniteAlim,onChange:set("uniteAlim"),"aria-label":"Unit\xE9"},unitesAlim.map(u=>/*#__PURE__*/React.createElement("option",{key:u,value:u},u))),/*#__PURE__*/React.createElement("span",null,"pour"),/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseParKg,onChange:set("doseParKg"),placeholder:"\u2014","aria-label":"Kilos d'aliment (facultatif)"}),/*#__PURE__*/React.createElement("span",{className:"whitespace-nowrap"},"kg d'aliment")),voie==="externe"&&/*#__PURE__*/React.createElement(React.Fragment,null,/*#__PURE__*/React.createElement("input",{type:"number",step:"0.1",min:"0",className:champ,value:v.doseExt,onChange:set("doseExt"),placeholder:"5","aria-label":"Quantit\xE9"}),/*#__PURE__*/React.createElement("select",{className:choix,value:v.uniteExt,onChange:set("uniteExt"),"aria-label":"Unit\xE9"},unitesExt.map(u=>/*#__PURE__*/React.createElement("option",{key:u,value:u},u))),/*#__PURE__*/React.createElement("select",{className:choix,value:v.baseExt,onChange:set("baseExt"),"aria-label":"Base"},["par application","par animal"].map(u=>/*#__PURE__*/React.createElement("option",{key:u,value:u},u)))))),zonesFiche.length>0&&ligne("Pour qui",/*#__PURE__*/React.createElement("div",null,/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap gap-2"},zonesFiche.map(z=>{const on=!exclue(z);return/*#__PURE__*/React.createElement("button",{key:z,type:"button",onClick:()=>basculerZone(z),"aria-pressed":on,className:puce(on)},on?"✓ ":"",z);})),erreurQui&&/*#__PURE__*/React.createElement("p",{className:"text-sm text-red-600 mt-1.5"},erreurQui))),ligne("Dure environ",/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap items-center gap-2 text-slate-700"},/*#__PURE__*/React.createElement("input",{type:"number",min:"0",className:champ,value:v.duree,onChange:set("duree"),placeholder:appris&&appris.apprise?String(appris.jours):"","aria-label":"Dure environ, en jours"}),/*#__PURE__*/React.createElement("span",null,"jours"),appris&&appris.apprise&&/*#__PURE__*/React.createElement("span",{className:"text-sm text-slate-500"},"appris tout seul : \u2248 ",appris.jours," j (sur ",appris.nb," fois)"))),ligne("Attente",/*#__PURE__*/React.createElement("div",{className:"flex flex-wrap items-center gap-2 text-slate-700"},/*#__PURE__*/React.createElement("span",null,"\uD83E\uDD5A \u0153ufs"),/*#__PURE__*/React.createElement("input",{type:"number",min:"0",className:champ,value:v.delaiOeufs,onChange:set("delaiOeufs"),placeholder:"0","aria-label":"Attente \u0153ufs, en jours"}),/*#__PURE__*/React.createElement("span",{className:"mr-4"},"j"),/*#__PURE__*/React.createElement("span",null,"\uD83C\uDF57 viande"),/*#__PURE__*/React.createElement("input",{type:"number",min:"0",className:champ,value:v.delaiViande,onChange:set("delaiViande"),placeholder:"0","aria-label":"Attente viande, en jours"}),/*#__PURE__*/React.createElement("span",null,"j"))),ligne("À quoi ça sert",zoneTexte("À quoi ça sert","indications","ex. vermifuge — vers ronds et plats")),ligne("Mode d'emploi",zoneTexte("Mode d'emploi","mode","ex. dans l'eau, renouveler chaque jour")),ligne("Précautions",zoneTexte("Précautions","precautions","ex. ne pas associer à …")),ligne("Notice",/*#__PURE__*/React.createElement("input",{className:inputClass,value:v.lien,onChange:set("lien"),placeholder:"https://\u2026 (lien vers la notice du fabricant)","aria-label":"Lien vers la notice du fabricant"}))),/*#__PURE__*/React.createElement(FormButtons,{onClose:onClose}));}function InventaireConsommables({vueInit}){const{consommables,config,setConfig,majLigne,supprimerLigne,patchLigne,reproducteurs,poussins,abattoir}=useData();const setUrgent=article=>setConfig(c=>({...c,articlesUrgents:toggleArticleUrgent(c,article)}));const setMasque=article=>setConfig(c=>({...c,articlesMasques:toggleArticleMasque(c,article)}));// Corrige l'unité d'un article : l'unité vit sur chaque mouvement, donc on les renomme tous
 // d'un coup (sinon il faudrait rouvrir chaque ligne une par une dans l'onglet Mouvements).
 const setUniteArticle=(article,unite)=>{const na=normLibelle(article);consommables.forEach((c,i)=>{if(normLibelle(c.article)===na)patchLigne("consommables",i,{unite});});setConfig(c=>{const cle=memArticleKey(article);const mem={...(c.memoireArticles||{})};mem[cle]={...(mem[cle]||{article}),article,unite};return{...c,memoireArticles:mem};});};const setARacheter=article=>setConfig(c=>({...c,aRacheterManuel:toggleARacheter(c,article)}));const[reglage,setReglage]=useState(null);// article dont on règle consommateurs / durée
 const[vue,setVue]=useState("stock");// onglet interne : stock | mouvements | depenses
